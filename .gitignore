@@ -1,0 +1,24 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE / 编辑器
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# 日志与临时文件
+*.log
+*.tmp
+*.bak
+
+# 本地打包产物（如果以后用 zip 提交商店）
+*.zip
+*.crx
+*.pem
+
+# 依赖（当前项目不使用，但预留）
+node_modules/

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>网课助手 · 设置</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>网课助手 · 设置</h1>
+
+    <!-- 账号 -->
+    <section>
+      <h2>账号</h2>
+      <p class="hint">用于登录过期时自动重登。账号密码会经 AES-GCM 加密后保存在本机 chrome.storage，不会上传任何服务器。</p>
+      <div class="field">
+        <label>学号 / 手机号</label>
+        <input id="username" type="text" autocomplete="off" placeholder="如 13800001234" />
+      </div>
+      <div class="field">
+        <label>密码</label>
+        <div class="inline">
+          <input id="password" type="password" autocomplete="off" placeholder="登录密码" />
+          <button id="togglePwd" type="button" class="ghost small">显示</button>
+        </div>
+      </div>
+      <div class="field check">
+        <label><input id="autoRelogin" type="checkbox" /> 启用登录过期自动重登</label>
+      </div>
+      <div class="actions">
+        <button id="saveCredBtn" class="primary">保存账号</button>
+        <span id="credStatus" class="status"></span>
+      </div>
+    </section>
+
+    <!-- 方舟 -->
+    <section>
+      <h2>大模型（火山方舟）</h2>
+      <p class="hint">前往 <a href="https://console.volcengine.com/ark" target="_blank">方舟控制台</a> 获取 API Key 与推理接入点 ID。</p>
+      <div class="field">
+        <label>API Base URL</label>
+        <input id="arkBaseURL" type="text" placeholder="https://ark.cn-beijing.volces.com/api/v3" />
+      </div>
+      <div class="field">
+        <label>API Key</label>
+        <input id="arkApiKey" type="password" autocomplete="off" placeholder="方舟 API Key" />
+      </div>
+      <div class="field">
+        <label>模型 / 接入点 ID</label>
+        <input id="arkModel" type="text" placeholder="ep-xxxxxxxx-xxxxx 或 doubao-pro-32k" />
+      </div>
+      <div class="field row2">
+        <div>
+          <label>Temperature</label>
+          <input id="arkTemp" type="number" step="0.1" min="0" max="2" />
+        </div>
+        <div>
+          <label>超时（秒）</label>
+          <input id="arkTimeout" type="number" min="5" max="120" />
+        </div>
+        <div>
+          <label>重试次数</label>
+          <input id="arkRetry" type="number" min="0" max="5" />
+        </div>
+      </div>
+      <div class="actions">
+        <button id="saveArkBtn" class="primary">保存方舟配置</button>
+        <button id="testArkBtn" class="ghost">测试连接</button>
+        <span id="arkStatus" class="status"></span>
+      </div>
+    </section>
+
+    <!-- 行为 -->
+    <section>
+      <h2>行为</h2>
+      <div class="field check">
+        <label><input id="autoSubmit" type="checkbox" /> 答题后自动点击「提交」</label>
+      </div>
+      <div class="actions">
+        <button id="saveBehaviorBtn" class="primary">保存</button>
+        <span id="behaviorStatus" class="status"></span>
+      </div>
+    </section>
+
+    <!-- 答题历史 -->
+    <section>
+      <h2>答题历史（最近 200 条）</h2>
+      <div class="actions">
+        <button id="refreshHistoryBtn" class="ghost">刷新</button>
+        <button id="clearHistoryBtn" class="ghost">清空</button>
+      </div>
+      <div id="historyBox" class="history"></div>
+    </section>
+
+    <footer>
+      <p class="hint">v0.1.0 · 仅供个人学习辅助，请遵守平台用户协议。</p>
+    </footer>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

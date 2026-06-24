@@ -1,0 +1,76 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  color: #1a1a1a;
+  background: #fafafa;
+  padding: 40px 16px;
+}
+.container {
+  max-width: 600px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid #eee;
+  border-radius: 8px;
+  padding: 32px;
+}
+h1 { font-size: 20px; font-weight: 600; margin-bottom: 24px; }
+h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; color: #1a1a1a; }
+section {
+  padding: 20px 0;
+  border-bottom: 1px solid #eee;
+}
+section:last-of-type { border-bottom: none; }
+
+.hint { color: #888; font-size: 12px; margin-bottom: 12px; line-height: 1.6; }
+.hint a { color: #1a1a1a; text-decoration: underline; }
+
+.field { margin-bottom: 14px; }
+.field label { display: block; font-size: 12px; color: #666; margin-bottom: 6px; }
+.field input[type=text], .field input[type=password], .field input[type=number] {
+  width: 100%; font-family: inherit; font-size: 14px;
+  padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px;
+  background: #fff; color: #1a1a1a; outline: none;
+}
+.field input:focus { border-color: #000; }
+.field.check label { color: #1a1a1a; font-size: 14px; }
+.field.check input { margin-right: 6px; vertical-align: middle; }
+.field.row2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.inline { display: flex; gap: 8px; }
+.inline input { flex: 1; }
+
+.actions {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 14px;
+}
+button {
+  font-family: inherit; font-size: 13px; cursor: pointer;
+  padding: 8px 14px; border-radius: 4px; border: 1px solid transparent;
+  transition: opacity .15s;
+}
+button:hover { opacity: 0.85; }
+button.primary { background: #000; color: #fff; border-color: #000; }
+button.ghost { background: #fff; color: #1a1a1a; border-color: #ddd; }
+button.small { padding: 6px 10px; font-size: 12px; }
+
+.status {
+  font-size: 12px; color: #888; margin-left: 4px;
+}
+.status.ok { color: #10b981; }
+.status.err { color: #ef4444; }
+
+.history {
+  max-height: 320px; overflow: auto;
+  border: 1px solid #eee; border-radius: 4px;
+  padding: 8px; margin-top: 12px;
+  font-size: 12px; background: #fafafa;
+}
+.history .item {
+  padding: 8px;
+  border-bottom: 1px dashed #eee;
+  white-space: pre-wrap; word-break: break-all;
+}
+.history .item:last-child { border-bottom: none; }
+.history .item .meta { color: #888; font-size: 11px; margin-bottom: 4px; }
+
+footer { padding-top: 16px; text-align: center; }

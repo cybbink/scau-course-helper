@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>网课助手</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>网课助手</h1>
+    <span id="statusDot" class="dot off"></span>
+  </header>
+
+  <main>
+    <button id="toggleBtn" class="primary">开始托管</button>
+
+    <section class="stats">
+      <div class="row"><span>登录状态</span><span id="loginStatus" class="muted">检查中…</span></div>
+      <div class="row"><span>账号</span><span id="accountText" class="muted">未设置</span></div>
+      <div class="sep"></div>
+      <div class="row"><span>已完成视频</span><span id="videosDone">0</span></div>
+      <div class="row"><span>已答题目</span><span id="questionsDone">0</span></div>
+    </section>
+
+    <div class="actions">
+      <button id="openCourseBtn" class="ghost">打开课程</button>
+      <button id="resetBtn" class="ghost">清零</button>
+    </div>
+  </main>
+
+  <footer>
+    <a id="optionsLink" href="#">⚙ 设置</a>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

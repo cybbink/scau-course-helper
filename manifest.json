@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "网课视频学习助手",
+  "version": "0.1.0",
+  "description": "华南农业大学继续教育网课托管：自动播放、自动下一集、大模型答题、登录态保持。",
+  "permissions": [
+    "storage",
+    "tabs",
+    "activeTab",
+    "scripting",
+    "notifications",
+    "webRequest",
+    "webNavigation",
+    "alarms",
+    "cookies"
+  ],
+  "host_permissions": [
+    "*://*.chaoxing.com/*",
+    "*://hnnydx.jxjy.chaoxing.com/*",
+    "*://ark.cn-beijing.volces.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "网课助手",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "options_page": "options/options.html",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.chaoxing.com/*",
+        "*://hnnydx.jxjy.chaoxing.com/*"
+      ],
+      "js": [
+        "lib/logger.js",
+        "content/adapter-chaoxing.js",
+        "content/video-monitor.js",
+        "content/auto-next.js",
+        "content/auto-answer.js",
+        "content/login-handler.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["lib/*.js"],
+      "matches": ["*://*.chaoxing.com/*"]
+    }
+  ]
+}

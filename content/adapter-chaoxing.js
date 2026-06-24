@@ -1,0 +1,166 @@
+/* 超星泛雅平台适配器 - 选择器集中管理
+ * 由于超星 DOM 经常微调，全部选择器在此一处维护
+ */
+(function () {
+  const Adapter = {
+    name: "chaoxing",
+
+    /* ====== 视频 ====== */
+    findVideo() {
+      // 当前 frame 内的 video 元素
+      const v = document.querySelector("video");
+      return v || null;
+    },
+
+    /* ====== 章节目录 / 下一节 ====== */
+    findCatalogItems() {
+      // 超星泛雅的章节项常见类名
+      const sel = [
+        ".posCatalog_select",
+        ".chapterText",
+        ".chapter_item",
+        ".chapter-item",
+        "li[catalogid]",
+        "li[onclick*='getTeacherAjax']",
+      ].join(",");
+      return Array.from(document.querySelectorAll(sel));
+    },
+
+    findCurrentCatalogIndex(items) {
+      const idx = items.findIndex(el =>
+        el.classList.contains("posCatalog_active") ||
+        el.classList.contains("active") ||
+        el.classList.contains("on") ||
+        el.getAttribute("aria-current") === "true"
+      );
+      return idx;
+    },
+
+    findNextChapterEl() {
+      const items = this.findCatalogItems();
+      if (!items.length) return null;
+      const curIdx = this.findCurrentCatalogIndex(items);
+      if (curIdx < 0 || curIdx >= items.length - 1) return null;
+      // 返回下一个可点击节点
+      return items[curIdx + 1];
+    },
+
+    findExplicitNextButton() {
+      // 一些播放页底部直接有"下一节"按钮
+      const candidates = Array.from(document.querySelectorAll("a,button,div,span"));
+      return candidates.find(el => /下一[节集课章]/.test(el.textContent || "")) || null;
+    },
+
+    /* ====== 题目 ====== */
+    findQuestionContainers() {
+      return Array.from(document.querySelectorAll(".TiMu, .singleQuesId, .questionLi"));
+    },
+
+    parseQuestion(container) {
+      try {
+        // 题型
+        const titleNode = container.querySelector(".Cy_TItle, .mark_name, .questionTitle");
+        const titleText = (titleNode?.textContent || "").trim();
+        let type = "single";
+        if (/多选/.test(titleText)) type = "multi";
+        else if (/判断/.test(titleText)) type = "judge";
+        else if (/填空/.test(titleText)) type = "fill";
+        else if (/单选/.test(titleText)) type = "single";
+
+        // 题干
+        const stemNode = container.querySelector(".Cy_TItle .clearfix, .Cy_TItle, .Zy_TItle, .mark_name");
+        let stem = (stemNode?.textContent || "").replace(/^\s*\d+[、.\s]*/, "").trim();
+        // 去除题型标签
+        stem = stem.replace(/^(（|\()?(单选题|多选题|判断题|填空题)(）|\))?/, "").trim();
+
+        // 选项
+        const optionEls = Array.from(container.querySelectorAll(".Cy_ulTk li, .Cy_ulBottom li, ul.Cy_ulTk > li"));
+        const options = optionEls.map(li => {
+          const labelMatch = (li.textContent || "").trim().match(/^([A-Z])[、.\s]/);
+          const label = labelMatch ? labelMatch[1] : (li.getAttribute("data-name") || "").toUpperCase();
+          const text = (li.textContent || "").replace(/^[A-Z][、.\s]*/, "").trim();
+          return { label, text, el: li };
+        }).filter(o => o.label);
+
+        return { type, stem, options, container };
+      } catch (e) {
+        console.warn("[CourseHelper] parseQuestion error", e);
+        return null;
+      }
+    },
+
+    /* 答题 - 选择某选项 */
+    selectOption(question, label) {
+      const opt = question.options.find(o => o.label === label);
+      if (!opt) return false;
+      // 优先点击 input
+      const input = opt.el.querySelector("input[type=radio], input[type=checkbox]");
+      if (input) {
+        input.click();
+        return true;
+      }
+      opt.el.click();
+      return true;
+    },
+
+    /* 判断题特殊处理：找到 对/错 选项 */
+    selectJudge(question, val) {
+      // val: "T" / "F"
+      const wantTrue = val === "T";
+      const opts = question.options.length ? question.options :
+        Array.from(question.container.querySelectorAll(".Cy_ulTk li, li"))
+          .map(li => ({ label: "", text: (li.textContent || "").trim(), el: li }));
+
+      const target = opts.find(o => {
+        const t = o.text;
+        return wantTrue ? /对|正确|√|true/i.test(t) : /错|错误|×|false/i.test(t);
+      });
+      if (!target) return false;
+      const input = target.el.querySelector("input[type=radio], input[type=checkbox]");
+      if (input) input.click(); else target.el.click();
+      return true;
+    },
+
+    /* 填空 */
+    fillBlanks(question, answers) {
+      const inputs = Array.from(question.container.querySelectorAll("input[type=text], textarea, .editor"));
+      let ok = 0;
+      for (let i = 0; i < Math.min(inputs.length, answers.length); i++) {
+        const el = inputs[i];
+        if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+          el.focus();
+          el.value = answers[i];
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          el.textContent = answers[i];
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        ok++;
+      }
+      return ok > 0;
+    },
+
+    /* 提交答案按钮 */
+    findSubmitButton() {
+      const all = Array.from(document.querySelectorAll("a,button,div,span"));
+      return all.find(el => /^(提交|完成|交卷|下一题)$/.test((el.textContent || "").trim())) || null;
+    },
+
+    /* ====== 登录页 ====== */
+    isLoginPage() {
+      return /passport2?\.chaoxing\.com\/login/.test(location.href) ||
+             /passport2?\.chaoxing\.com\/mooc/.test(location.href);
+    },
+
+    findLoginForm() {
+      const phone = document.querySelector("#phone, input[name=uname], #uname, input[placeholder*='手机'], input[placeholder*='账号']");
+      const pwd = document.querySelector("#pwd, input[name=password], input[type=password]");
+      const btn = document.querySelector("#loginBtn, .btn-big-blue, button[type=submit]") ||
+                  Array.from(document.querySelectorAll("a,button,div,span")).find(el => /^登\s*录$/.test((el.textContent || "").trim()));
+      return { phone, pwd, btn };
+    },
+  };
+
+  window.CHAdapter = Adapter;
+})();
