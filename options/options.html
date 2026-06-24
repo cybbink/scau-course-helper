@@ -12,7 +12,7 @@
     <!-- 账号 -->
     <section>
       <h2>账号</h2>
-      <p class="hint">用于登录过期时自动重登。账号密码会经 AES-GCM 加密后保存在本机 chrome.storage，不会上传任何服务器。</p>
+      <p class="hint">用于登录过期时自动重登。账号密码会经 AES-GCM 加密后保存在本机 chrome.storage，并自动同步到 Chrome 云端，不会上传任何第三方服务器。</p>
       <div class="field">
         <label>学号 / 手机号</label>
         <input id="username" type="text" autocomplete="off" placeholder="如 13800001234" />
@@ -79,6 +79,21 @@
       <div class="actions">
         <button id="saveBehaviorBtn" class="primary">保存</button>
         <span id="behaviorStatus" class="status"></span>
+      </div>
+    </section>
+
+    <!-- 配置备份 -->
+    <section>
+      <h2>配置备份 / 恢复</h2>
+      <p class="hint">
+        配置已自动保存在 Chrome 云同步空间（登录同一 Google 账号的设备会自动同步）。
+        也可手动导出 JSON 文件作为备份，或从其他设备导入。
+      </p>
+      <div class="actions">
+        <button id="exportBtn" class="primary">导出配置</button>
+        <button id="importBtn" class="ghost">导入配置</button>
+        <input id="importFile" type="file" accept=".json" style="display: none;" />
+        <span id="backupStatus" class="status"></span>
       </div>
     </section>
 

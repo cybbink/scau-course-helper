@@ -1,10 +1,35 @@
 const $ = (sel) => document.querySelector(sel);
 
+/* 与 background.js 保持一致的 sync 白名单：本地缺失时从 sync 恢复 */
+const SYNC_KEYS = ["credentials", "arkConfig", "autoSubmit", "stats"];
+
 async function getStore(keys) {
-  return new Promise(res => chrome.storage.local.get(keys, res));
+  const result = await new Promise(res => chrome.storage.local.get(keys, res));
+  const keyArr = Array.isArray(keys) ? keys : typeof keys === "string" ? [keys] : Object.keys(keys);
+  const needRestore = keyArr.some(k => SYNC_KEYS.includes(k) && result[k] == null);
+  if (needRestore) {
+    try {
+      const fromSync = await new Promise(res => chrome.storage.sync.get(keyArr, res));
+      for (const k of keyArr) {
+        if (fromSync[k] != null && result[k] == null) result[k] = fromSync[k];
+      }
+      if (Object.keys(result).length) chrome.storage.local.set(result).catch(() => {});
+    } catch (e) { console.warn("sync restore failed", e); }
+  }
+  return result;
 }
+
 async function setStore(obj) {
-  return new Promise(res => chrome.storage.local.set(obj, res));
+  await new Promise(res => chrome.storage.local.set(obj, res));
+  try {
+    const toSync = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (SYNC_KEYS.includes(k)) toSync[k] = v;
+    }
+    if (Object.keys(toSync).length) {
+      await new Promise(res => chrome.storage.sync.set(toSync, res));
+    }
+  } catch (e) { console.warn("sync backup failed", e); }
 }
 
 function maskAccount(u) {

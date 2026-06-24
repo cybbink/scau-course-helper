@@ -16,12 +16,57 @@ const STORE_KEYS = {
   lastCourseTab: "lastCourseTab",
 };
 
-/* ===== 通用读写 ===== */
+/* ===== 通用读写：优先 local，同时 sync 备份（卸载重装后自动恢复） ===== */
+const SYNC_STORE_KEYS = [
+  STORE_KEYS.cred,
+  STORE_KEYS.ark,
+  STORE_KEYS.autoSubmit,
+  STORE_KEYS.stats,
+];
+
 async function getStore(keys) {
-  return new Promise(res => chrome.storage.local.get(keys, res));
+  const result = await new Promise(res => chrome.storage.local.get(keys, res));
+  // 本地为空时尝试从 sync 恢复（首次登录、卸载重装后）
+  const keyArr = Array.isArray(keys) ? keys : typeof keys === "string" ? [keys] : Object.keys(keys);
+  const needRestore = keyArr.some(k =>
+    SYNC_STORE_KEYS.includes(k) && result[k] == null
+  );
+  if (needRestore) {
+    try {
+      const fromSync = await new Promise(res => chrome.storage.sync.get(keyArr, res));
+      for (const k of keyArr) {
+        if (fromSync[k] != null && result[k] == null) {
+          result[k] = fromSync[k];
+        }
+      }
+      if (Object.keys(result).length) {
+        CHLogger.info("[CH] restored from sync storage", Object.keys(result));
+        chrome.storage.local.set(result).catch(() => {});
+      }
+    } catch (e) {
+      CHLogger.warn("[CH] sync restore failed", e);
+    }
+  }
+  return result;
 }
+
 async function setStore(obj) {
-  return new Promise(res => chrome.storage.local.set(obj, res));
+  // 先写本地
+  await new Promise(res => chrome.storage.local.set(obj, res));
+  // 同时写 sync 备份（仅白名单 key）
+  try {
+    const toSync = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (SYNC_STORE_KEYS.includes(k)) {
+        toSync[k] = v;
+      }
+    }
+    if (Object.keys(toSync).length) {
+      await new Promise(res => chrome.storage.sync.set(toSync, res));
+    }
+  } catch (e) {
+    CHLogger.warn("[CH] sync backup failed", e);
+  }
 }
 
 /* ===== 消息路由 ===== */

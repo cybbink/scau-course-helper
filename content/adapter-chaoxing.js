@@ -46,9 +46,53 @@
     },
 
     findExplicitNextButton() {
-      // 一些播放页底部直接有"下一节"按钮
+      // 1) 超星泛雅"下一节"按钮（最稳定的入口，外层 mycourse/studentstudy 页面）
+      const explicit = document.getElementById("prevNextFocusNext");
+      if (explicit && this._isVisible(explicit)) return explicit;
+      // 2) class 中含 nextChapter / prev_next next 的可见元素
+      const byCls = Array.from(document.querySelectorAll(
+        "a.nextChapter, div.prev_next.next, a.bluebtn02.nextbutton, [onclick*='PCount.next']"
+      )).find(el => this._isVisible(el));
+      if (byCls) return byCls;
+      // 3) 兜底：文本为"下一节/下一集/下一课/下一章"的可见元素
       const candidates = Array.from(document.querySelectorAll("a,button,div,span"));
-      return candidates.find(el => /下一[节集课章]/.test(el.textContent || "")) || null;
+      return candidates.find(el =>
+        /^(下一[节集课章])$/.test((el.textContent || "").trim()) && this._isVisible(el)
+      ) || null;
+    },
+
+    _isVisible(el) {
+      if (!el) return false;
+      const s = window.getComputedStyle(el);
+      if (s.display === "none" || s.visibility === "hidden" || s.opacity === "0") return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    },
+
+    /* ====== 任务点已完成检测（适用于 mooc-ans/knowledge/cards 这一层 frame） ====== */
+    findTaskDoneNodes() {
+      // 视频任务点完成时，容器会被加上 ans-job-finished class
+      // 子元素 .ans-job-icon[aria-label="任务点已完成"] 也是稳定信号
+      const sel = [
+        ".ans-attach-ct.ans-job-finished",
+        ".videoContainer.ans-job-finished",
+        ".ans-job-finished",
+        ".ans-job-icon[aria-label='任务点已完成']",
+        "[aria-label='任务点已完成']",
+      ].join(",");
+      return Array.from(document.querySelectorAll(sel));
+    },
+
+    isTaskDone() {
+      return this.findTaskDoneNodes().length > 0;
+    },
+
+    isCardsFrame() {
+      return /\/mooc-ans\/knowledge\/cards/i.test(location.href);
+    },
+
+    isVideoFrame() {
+      return /\/ananas\/modules\/video\//i.test(location.href);
     },
 
     /* ====== 题目 ====== */

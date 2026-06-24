@@ -1,10 +1,37 @@
 const $ = sel => document.querySelector(sel);
 
+/* 与 background.js 中保持一致的 sync 白名单 */
+const SYNC_KEYS = ["credentials", "arkConfig", "autoSubmit", "stats"];
+
 async function getStore(keys) {
-  return new Promise(res => chrome.storage.local.get(keys, res));
+  const result = await new Promise(res => chrome.storage.local.get(keys, res));
+  const keyArr = Array.isArray(keys) ? keys : typeof keys === "string" ? [keys] : Object.keys(keys);
+  const needRestore = keyArr.some(k => SYNC_KEYS.includes(k) && result[k] == null);
+  if (needRestore) {
+    try {
+      const fromSync = await new Promise(res => chrome.storage.sync.get(keyArr, res));
+      for (const k of keyArr) {
+        if (fromSync[k] != null && result[k] == null) result[k] = fromSync[k];
+      }
+      if (Object.keys(result).length) {
+        chrome.storage.local.set(result).catch(() => {});
+      }
+    } catch (e) { console.warn("sync restore failed", e); }
+  }
+  return result;
 }
+
 async function setStore(obj) {
-  return new Promise(res => chrome.storage.local.set(obj, res));
+  await new Promise(res => chrome.storage.local.set(obj, res));
+  try {
+    const toSync = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (SYNC_KEYS.includes(k)) toSync[k] = v;
+    }
+    if (Object.keys(toSync).length) {
+      await new Promise(res => chrome.storage.sync.set(toSync, res));
+    }
+  } catch (e) { console.warn("sync backup failed", e); }
 }
 
 function setStatus(el, msg, type) {
@@ -84,6 +111,64 @@ async function loadBehavior() {
 $("#saveBehaviorBtn").addEventListener("click", async () => {
   await setStore({ autoSubmit: $("#autoSubmit").checked });
   setStatus($("#behaviorStatus"), "已保存", "ok");
+});
+
+/* ========== 配置备份 / 恢复 ========== */
+const BACKUP_KEYS = ["credentials", "arkConfig", "autoSubmit", "stats"];
+
+$("#exportBtn").addEventListener("click", async () => {
+  try {
+    const data = await getStore(BACKUP_KEYS);
+    const payload = {
+      _meta: {
+        app: "scau-course-helper",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+      },
+      data,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `scau-course-helper-config-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatus($("#backupStatus"), "已导出", "ok");
+  } catch (e) {
+    setStatus($("#backupStatus"), "失败：" + e.message, "err");
+  }
+});
+
+$("#importBtn").addEventListener("click", () => {
+  $("#importFile").click();
+});
+
+$("#importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const obj = JSON.parse(text);
+    const data = obj?.data || obj;
+    const patch = {};
+    for (const k of BACKUP_KEYS) {
+      if (data[k] !== undefined) patch[k] = data[k];
+    }
+    if (!Object.keys(patch).length) {
+      setStatus($("#backupStatus"), "文件中没有可导入的配置", "err");
+      return;
+    }
+    await setStore(patch);
+    setStatus($("#backupStatus"), "已导入，正在刷新…", "ok");
+    setTimeout(() => location.reload(), 800);
+  } catch (err) {
+    setStatus($("#backupStatus"), "导入失败：" + err.message, "err");
+  } finally {
+    e.target.value = "";
+  }
 });
 
 /* ========== 答题历史 ========== */
