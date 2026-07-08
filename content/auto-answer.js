@@ -24,6 +24,11 @@
 
     log.info("answer question", q.type, q.stem.slice(0, 60));
 
+    chrome.runtime.sendMessage({
+      type: "CHAT_LOG",
+      entry: { kind: "question", text: `❓ [${typeLabel(q.type)}] ${q.stem.slice(0, 120)}` },
+    });
+
     // 通过 background 调用大模型（避免 CORS、统一密钥管理）
     const resp = await chrome.runtime.sendMessage({
       type: "LLM_ANSWER",
@@ -31,11 +36,19 @@
     });
     if (!resp?.ok) {
       log.warn("llm failed", resp?.error);
+      chrome.runtime.sendMessage({
+        type: "CHAT_LOG",
+        entry: { kind: "error", text: "⚠ 大模型答题失败：" + (resp?.error || "未知错误") },
+      });
       return;
     }
     const answers = resp.answers; // ["A"] / ["A","C"] / ["T"] / ["填空1","填空2"]
     if (!answers || !answers.length) {
       log.warn("empty answers");
+      chrome.runtime.sendMessage({
+        type: "CHAT_LOG",
+        entry: { kind: "error", text: "⚠ 大模型未返回有效答案" },
+      });
       return;
     }
 
@@ -53,6 +66,10 @@
     }
 
     chrome.runtime.sendMessage({ type: "STAT_INC", key: "questionsDone" });
+    chrome.runtime.sendMessage({
+      type: "CHAT_LOG",
+      entry: { kind: "answer", text: `✔ 答案：${answers.join(" / ")}` },
+    });
 
     // 记录历史
     chrome.runtime.sendMessage({
@@ -66,17 +83,24 @@
     });
   }
 
+  function typeLabel(t) {
+    return { single: "单选", multi: "多选", judge: "判断", fill: "填空" }[t] || t;
+  }
+
   async function scanAndAnswer() {
     if (busy) return;
     const containers = Adapter.findQuestionContainers();
     if (!containers.length) return;
     busy = true;
+    let answeredCount = 0;
     try {
       for (const c of containers) {
         const q = Adapter.parseQuestion(c);
         if (!q || !q.stem) continue;
         if (q.type !== "fill" && !q.options.length && q.type !== "judge") continue;
+        const before = answeredKeys.size;
         await answerOne(q);
+        if (answeredKeys.size > before) answeredCount++;
         await humanDelay(400, 1000);
       }
 
@@ -88,6 +112,28 @@
         if (btn) {
           log.info("click submit");
           btn.click();
+          chrome.runtime.sendMessage({
+            type: "CHAT_LOG",
+            entry: { kind: "event", text: "📤 已提交答案" },
+          });
+        }
+
+        // 本轮如果有新答题，且页面不再产生新题，触发进入下一节
+        if (answeredCount > 0) {
+          setTimeout(() => {
+            // 再确认一下页面没有新题（否则可能是连环题）
+            const stillHas = Adapter.findQuestionContainers().some(c => {
+              const q = Adapter.parseQuestion(c);
+              return q && q.stem && !answeredKeys.has(qKey(q));
+            });
+            if (!stillHas) {
+              chrome.runtime.sendMessage({
+                type: "VIDEO_ENDED",
+                reason: "answer-done",
+                href: location.href,
+              });
+            }
+          }, 3500);
         }
       });
     } finally {

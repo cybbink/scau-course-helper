@@ -14,6 +14,8 @@ const STORE_KEYS = {
   autoSubmit: "autoSubmit",
   history: "answerHistory",   // array (capped 200)
   lastCourseTab: "lastCourseTab",
+  chatLog: "chatLog",         // 对话流日志 array (capped 500): {ts, kind, text}
+  panelHidden: "panelHidden", // 浮窗是否隐藏
 };
 
 /* ===== 通用读写：优先 local，同时 sync 备份（卸载重装后自动恢复） ===== */
@@ -75,7 +77,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResp) => {
     try {
       switch (msg?.type) {
         case "VIDEO_ENDED":
-          await handleVideoEnded(sender);
+          await handleVideoEnded(sender, msg.reason);
           sendResp({ ok: true });
           break;
         case "LLM_ANSWER":
@@ -98,8 +100,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResp) => {
           await handleAnswerLog(msg.record);
           sendResp({ ok: true });
           break;
+        case "CHAT_LOG":
+          await handleChatLog(msg.entry);
+          sendResp({ ok: true });
+          break;
+        case "CLEAR_CHAT":
+          await setStore({ [STORE_KEYS.chatLog]: [] });
+          broadcastChatUpdate();
+          sendResp({ ok: true });
+          break;
+        case "GET_CHAT":
+          sendResp(await handleGetChat());
+          break;
         case "NOTIFY":
           notify(msg.title || "网课助手", msg.message || "");
+          await handleChatLog({ kind: "event", text: "🔔 " + (msg.message || msg.title || "") });
           sendResp({ ok: true });
           break;
         case "RESET_STATS":
@@ -108,6 +123,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResp) => {
           break;
         case "OPEN_COURSE":
           sendResp(await handleOpenLastCourse());
+          break;
+        case "BROADCAST_NEXT_LOADED": {
+          const tabId = sender?.tab?.id;
+          if (tabId) {
+            // 已成功翻到下一节：清除该 tab 的防抖时间戳。
+            // 这样如果新一节的视频"已看过"（一进页面就是任务点已完成），
+            // 也能立即再次触发 GO_NEXT 继续往下跳，而不会被 6 秒防抖吃掉。
+            _lastNextTriggerByTab.delete(tabId);
+            try { chrome.tabs.sendMessage(tabId, { type: "NEXT_LOADED" }).catch(() => {}); } catch (e) {}
+          }
+          sendResp({ ok: true });
+          break;
+        }
+        case "OPEN_OPTIONS_PAGE":
+          try { chrome.runtime.openOptionsPage(); } catch (e) {}
+          sendResp({ ok: true });
           break;
         default:
           sendResp({ ok: false, error: "unknown message" });
@@ -120,15 +151,41 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResp) => {
   return true; // async
 });
 
-/* ===== 视频结束 → 命令该 tab 切下一节 ===== */
-async function handleVideoEnded(sender) {
+/* ===== 视频结束 → 命令该 tab 切下一节（带跨 reason 防抖） ===== */
+const _lastNextTriggerByTab = new Map(); // tabId -> ts
+const NEXT_DEBOUNCE_MS = 6000;
+
+async function handleVideoEnded(sender, reason) {
   const tabId = sender?.tab?.id;
   if (!tabId) return;
   await setStore({ [STORE_KEYS.lastCourseTab]: tabId });
+
+  const now = Date.now();
+  const last = _lastNextTriggerByTab.get(tabId) || 0;
+  if (now - last < NEXT_DEBOUNCE_MS) {
+    CHLogger.info("[CH] skip GO_NEXT (debounced)", { tabId, reason });
+    return;
+  }
+  _lastNextTriggerByTab.set(tabId, now);
+
+  await handleChatLog({
+    kind: "event",
+    text: reasonText(reason),
+  });
+
   // 给所有 frame 发 GO_NEXT（auto-next.js 各 frame 自己判断）
   try {
-    chrome.tabs.sendMessage(tabId, { type: "GO_NEXT" });
+    chrome.tabs.sendMessage(tabId, { type: "GO_NEXT", reason }).catch(() => {});
   } catch (e) { CHLogger.warn(e); }
+}
+
+function reasonText(reason) {
+  switch (reason) {
+    case "video.ended": return "🎬 视频播放结束，准备进入下一节";
+    case "task-done":   return "✅ 检测到任务点已完成，准备进入下一节";
+    case "answer-done": return "📝 答题已完成，准备进入下一节";
+    default:            return "➡ 准备进入下一节";
+  }
 }
 
 /* ===== LLM 答题 ===== */
@@ -201,6 +258,38 @@ async function handleAnswerLog(record) {
   arr.unshift(record);
   if (arr.length > 200) arr.length = 200;
   await setStore({ [STORE_KEYS.history]: arr });
+}
+
+/* ===== 对话流日志（用于浮窗 / popup 显示） ===== */
+async function handleChatLog(entry) {
+  if (!entry || !entry.text) return;
+  const { [STORE_KEYS.chatLog]: h } = await getStore([STORE_KEYS.chatLog]);
+  const arr = Array.isArray(h) ? h : [];
+  const item = {
+    ts: entry.ts || Date.now(),
+    kind: entry.kind || "info", // toggle/event/answer/error/info
+    text: String(entry.text).slice(0, 800),
+  };
+  arr.push(item);
+  if (arr.length > 500) arr.splice(0, arr.length - 500);
+  await setStore({ [STORE_KEYS.chatLog]: arr });
+  broadcastChatUpdate(item);
+}
+
+async function handleGetChat() {
+  const { [STORE_KEYS.chatLog]: h } = await getStore([STORE_KEYS.chatLog]);
+  return { ok: true, items: Array.isArray(h) ? h : [] };
+}
+
+/** 广播给所有 chaoxing tab 的浮窗，让它增量刷新 */
+function broadcastChatUpdate(item) {
+  try {
+    chrome.tabs.query({ url: ["*://*.chaoxing.com/*"] }, tabs => {
+      for (const t of tabs) {
+        try { chrome.tabs.sendMessage(t.id, { type: "CHAT_UPDATE", item }); } catch (e) {}
+      }
+    });
+  } catch (e) {}
 }
 
 /* ===== 通知 ===== */

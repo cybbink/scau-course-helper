@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "网课视频学习助手",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "华南农业大学继续教育网课托管：自动播放、自动下一集、大模型答题、登录态保持。",
   "permissions": [
     "storage",
@@ -49,7 +49,8 @@
         "content/video-monitor.js",
         "content/auto-next.js",
         "content/auto-answer.js",
-        "content/login-handler.js"
+        "content/login-handler.js",
+        "content/floating-panel.js"
       ],
       "run_at": "document_idle",
       "all_frames": true

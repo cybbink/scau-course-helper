@@ -71,7 +71,12 @@ async function refresh() {
 
 $("#toggleBtn").addEventListener("click", async () => {
   const { enabled } = await getStore(["enabled"]);
-  await setStore({ enabled: !enabled });
+  const next = !enabled;
+  await setStore({ enabled: next });
+  chrome.runtime.sendMessage({
+    type: "CHAT_LOG",
+    entry: { kind: "toggle", text: next ? "🟢 已开启托管" : "⏸ 已暂停托管" },
+  });
   refresh();
 });
 
@@ -89,5 +94,49 @@ $("#optionsLink").addEventListener("click", (e) => {
   chrome.runtime.openOptionsPage();
 });
 
+/* ========== 对话流 ========== */
+function escapeHTML(s) {
+  return String(s || "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function fmtTime(ts) {
+  const d = new Date(ts);
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function renderChatItem(it) {
+  const div = document.createElement("div");
+  div.className = "chat-item " + (it.kind || "info");
+  div.innerHTML = `<span class="ts">${fmtTime(it.ts)}</span>${escapeHTML(it.text)}`;
+  return div;
+}
+async function loadChat() {
+  const resp = await chrome.runtime.sendMessage({ type: "GET_CHAT" });
+  const box = $("#chatBox");
+  box.innerHTML = "";
+  const items = resp?.items || [];
+  if (!items.length) {
+    box.innerHTML = "<div class='chat-empty'>暂无记录</div>";
+    return;
+  }
+  for (const it of items) box.appendChild(renderChatItem(it));
+  box.scrollTop = box.scrollHeight;
+}
+$("#clearChatBtn").addEventListener("click", async () => {
+  await chrome.runtime.sendMessage({ type: "CLEAR_CHAT" });
+  loadChat();
+});
+// 实时增量
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === "CHAT_UPDATE" && msg.item) {
+    const box = $("#chatBox");
+    const empty = box.querySelector(".chat-empty");
+    if (empty) empty.remove();
+    box.appendChild(renderChatItem(msg.item));
+    box.scrollTop = box.scrollHeight;
+  }
+});
+
 refresh();
+loadChat();
 setInterval(refresh, 2000);

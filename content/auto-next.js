@@ -9,8 +9,20 @@
 
   let switching = false;
 
+  function safeSend(msg) {
+    try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch (e) {}
+  }
+
   function isTopCoursePage() {
-    return /\/mycourse\/studentstudy/i.test(location.href);
+    // 泛雅普通课 /mycourse/studentstudy；继续教育门户等路径可能不同，
+    // 因此不再只认这一个 URL：只要当前 frame 里能找到"下一节"按钮或章节目录，
+    // 就认为它是负责翻页的那一层 frame。
+    if (/\/mycourse\/studentstudy/i.test(location.href)) return true;
+    try {
+      if (Adapter.findExplicitNextButton()) return true;
+      if (Adapter.findCatalogItems().length > 0) return true;
+    } catch (e) {}
+    return false;
   }
 
   async function humanDelay(min = 800, max = 2200) {
@@ -33,7 +45,12 @@
       if (explicit) {
         log.info("[CH] click explicit next button", explicit.id || explicit.className);
         explicit.click();
-        chrome.runtime.sendMessage({ type: "STAT_INC", key: "videosDone" });
+        safeSend({ type: "STAT_INC", key: "videosDone" });
+        safeSend({ type: "CHAT_LOG", entry: { kind: "event", text: "▶ 已点击下一节按钮" } });
+        // 给所有 frame 广播：新视频要来了，重置 ended 状态、准备自动播放
+        setTimeout(() => {
+          safeSend({ type: "BROADCAST_NEXT_LOADED" });
+        }, 1500);
         return true;
       }
 
@@ -42,12 +59,16 @@
       if (next) {
         log.info("[CH] click next catalog item");
         next.click();
-        chrome.runtime.sendMessage({ type: "STAT_INC", key: "videosDone" });
+        safeSend({ type: "STAT_INC", key: "videosDone" });
+        safeSend({ type: "CHAT_LOG", entry: { kind: "event", text: "▶ 已点击目录中的下一节" } });
+        setTimeout(() => {
+          safeSend({ type: "BROADCAST_NEXT_LOADED" });
+        }, 1500);
         return true;
       }
 
       log.warn("[CH] no next item found, course may be finished");
-      chrome.runtime.sendMessage({
+      safeSend({
         type: "NOTIFY", title: "网课助手", message: "未找到下一节，课程可能已完成",
       });
       return false;

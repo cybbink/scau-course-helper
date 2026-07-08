@@ -22,3 +22,7 @@ desktop.ini
 
 # 依赖（当前项目不使用，但预留）
 node_modules/
+
+# 本地测试截图
+测试.png
+视频观看页面.png
