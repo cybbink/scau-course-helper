@@ -76,6 +76,10 @@
       <div class="field check">
         <label><input id="autoSubmit" type="checkbox" /> 答题后自动点击「提交」</label>
       </div>
+      <div class="field check">
+        <label><input id="autoNextCourse" type="checkbox" /> 学完一门课后自动返回课程列表，切换下一门未完成课程</label>
+      </div>
+      <p class="hint">自动换课全部在当前标签页内跳转，且 10 分钟内最多自动换 3 门，以降低触发平台风控的概率；超出限制会通知你手动选择。</p>
       <div class="actions">
         <button id="saveBehaviorBtn" class="primary">保存</button>
         <span id="behaviorStatus" class="status"></span>

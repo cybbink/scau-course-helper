@@ -105,11 +105,15 @@ $("#testArkBtn").addEventListener("click", async () => {
 
 /* ========== 行为 ========== */
 async function loadBehavior() {
-  const { autoSubmit } = await getStore(["autoSubmit"]);
+  const { autoSubmit, autoNextCourse } = await getStore(["autoSubmit", "autoNextCourse"]);
   $("#autoSubmit").checked = autoSubmit !== false;
+  $("#autoNextCourse").checked = autoNextCourse !== false;
 }
 $("#saveBehaviorBtn").addEventListener("click", async () => {
-  await setStore({ autoSubmit: $("#autoSubmit").checked });
+  await setStore({
+    autoSubmit: $("#autoSubmit").checked,
+    autoNextCourse: $("#autoNextCourse").checked,
+  });
   setStatus($("#behaviorStatus"), "已保存", "ok");
 });
 

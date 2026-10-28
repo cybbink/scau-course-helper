@@ -40,9 +40,24 @@
       const items = this.findCatalogItems();
       if (!items.length) return null;
       const curIdx = this.findCurrentCatalogIndex(items);
-      if (curIdx < 0 || curIdx >= items.length - 1) return null;
-      // 返回下一个可点击节点
-      return items[curIdx + 1];
+      if (curIdx < 0) return null;
+      // 新版目录（叶子节点 id 带 cur 前缀）要跳过"章标题"节点——点它无效；
+      // 旧版目录（无 cur id）保持原有行为
+      const hasLeafIds = items.some(el => /^cur/.test(el.id));
+      for (let i = curIdx + 1; i < items.length; i++) {
+        if (!hasLeafIds) return items[i];
+        if (/^cur/.test(items[i].id)) return items[i];
+      }
+      return null;
+    },
+
+    /* 目录节点真正的 onclick 可能挂在内层（学习页挂在 .posCatalog_name 上），
+     * 直接点外层容器不会触发，统一用这个方法点 */
+    clickCatalogItem(el) {
+      if (!el) return false;
+      const t = el.querySelector(".posCatalog_name") || el.querySelector(".catalog_name") || el;
+      t.click();
+      return true;
     },
 
     findExplicitNextButton() {
@@ -93,6 +108,99 @@
 
     isVideoFrame() {
       return /\/ananas\/modules\/video\//i.test(location.href);
+    },
+
+    /* ====== 课程流程页面角色（v0.3 新增） ======
+     * 继续教育门户完整学习链路（实测）：
+     *   课程列表  hnnydx.jxjy.chaoxing.com/course-v2/studyApp/studying?s=..&space_token=..
+     *       └ 点「进入学习」→ /course-v2/studyApp/setViewTime?xkid=<课程id>&istextbook=0&mooc_menu=1
+     *   课程首页  mooc2-ans.chaoxing.com/mooc2-ans/mycourse/stu?courseid=..
+     *       └ iframe#frame_content-zj → /mooc2-ans/mycourse/studentcourse?..（章节目录在这一层）
+     *   学习页    mooc1.chaoxing.com/mycourse/studentstudy?chapterId=..
+     *       └ iframe#iframe → /mooc-ans/knowledge/cards（任务点状态）
+     *             └ iframe → /ananas/modules/video（<video>）
+     * 由于 all_frames=true，各层内容脚本只读自己这一层的 DOM，跨层协调走 background。 */
+    isCourseListPage() {
+      return /\/studyApp\/studying/i.test(location.href);
+    },
+
+    isCourseCatalogPage() {
+      return /\/mycourse\/studentcourse/i.test(location.href);
+    },
+
+    isStudyPage() {
+      return /\/mycourse\/studentstudy/i.test(location.href);
+    },
+
+    /* 课程列表页：解析每门课的章节任务点进度与「进入学习」目标
+     * 返回 [{ id, title, done, total, percent, enterUrl }] */
+    getCourseListItems() {
+      return Array.from(document.querySelectorAll(".w_cour")).map(card => {
+        const link = card.querySelector("a.study");
+        const idMatch = ((link && link.getAttribute("onclick")) || "").match(/toMooc\(\s*(\d+)/);
+        if (!idMatch) return null;
+        const title = (card.querySelector("h3.w_cour_txtH")?.textContent || "").replace(/\s+/g, " ").trim();
+        // 「章节任务点： <span class="w_cour_txtblue">10/10</span> <canvas class="process">100%</canvas>」
+        const cntTxt = (card.querySelector(".w_cour_txtPitem .w_cour_txtblue")?.textContent || "").trim();
+        const done = parseInt(cntTxt.split("/")[0], 10) || 0;
+        const total = parseInt(cntTxt.split("/")[1], 10) || 0;
+        const pctTxt = (card.querySelector("canvas.process")?.textContent || "").replace(/[^\d.]/g, "");
+        const percent = pctTxt !== "" ? parseFloat(pctTxt)
+          : (total > 0 ? Math.round((done / total) * 100) : 100);
+        return { id: idMatch[1], title, done, total, percent, enterUrl: this.getEnterCourseUrl(idMatch[1]) };
+      }).filter(Boolean);
+    },
+
+    /* 「进入学习」的真实跳转地址。优先从页面自身 toMooc 源码里提取模板，避免站点改版后硬编码失效 */
+    getEnterCourseUrl(id) {
+      let prefix = "/course-v2/studyApp/setViewTime?xkid=";
+      try {
+        if (typeof window.toMooc === "function") {
+          const m = window.toMooc.toString().match(/window\.open\(\s*(['"])(\/[^'"]*xkid=)/);
+          if (m) prefix = m[2];
+        }
+      } catch (e) {}
+      return new URL(prefix + id + "&istextbook=0&mooc_menu=1", location.href).href;
+    },
+
+    /* 课程首页目录（studentcourse frame）：解析章节与完成状态
+     * 叶子节点 id 形如 cur1204319065；已完成 → .catalog_state.icon_yiwanc，
+     * 未完成 → input.knowledgeJobCount（待完成任务点个数）
+     * 返回 [{ el, id, title, done, pending }] */
+    getChapterItems() {
+      return Array.from(document.querySelectorAll("#fanyaChapter .chapter_item[id^='cur']")).map(el => ({
+        el,
+        id: el.id.replace(/^cur/, ""),
+        title: (el.querySelector(".catalog_name")?.textContent || "").replace(/\s+/g, " ").trim(),
+        done: !!el.querySelector(".catalog_state.icon_yiwanc"),
+        pending: parseInt(el.querySelector(".knowledgeJobCount")?.value || "0", 10) || 0,
+      }));
+    },
+
+    /* 在课程首页目录中点击某一章（onclick=toOld(..) 在 .chapter_item 上，点子元素会冒泡触发） */
+    clickChapter(id) {
+      const el = document.getElementById("cur" + id);
+      if (!el) return false;
+      const t = el.querySelector(".catalog_name") || el;
+      t.click();
+      return true;
+    },
+
+    /* 学习页：当前章节 id（目录激活项优先，退回 URL 参数） */
+    getStudyChapterId() {
+      const act = document.querySelector("#coursetree .posCatalog_select.posCatalog_active");
+      if (act && /^cur/.test(act.id)) return act.id.slice(3);
+      const m = location.href.match(/[?&]chapterId=(\d+)/);
+      return m ? m[1] : null;
+    },
+
+    /* 学习页专用：读取同源 cards iframe 里的任务点图标（思路同页面自身的 checkJob()）。
+     * 与 Adapter.isTaskDone() 不同的是它反映"实时"状态——刚看完的视频会立刻变成已完成。
+     * 返回 null 表示当前 frame 不是学习页 / cards 尚未加载 / 本章节没有任务点。 */
+    findCardJobIcons() {
+      const d = document.getElementById("iframe")?.contentDocument;
+      if (!d || !d.body) return null;
+      return Array.from(d.querySelectorAll(".ans-job-icon"));
     },
 
     /* ====== 题目 ====== */
@@ -194,7 +302,15 @@
     /* ====== 登录页 ====== */
     isLoginPage() {
       return /passport2?\.chaoxing\.com\/login/.test(location.href) ||
-             /passport2?\.chaoxing\.com\/mooc/.test(location.href);
+             /passport2?\.chaoxing\.com\/mooc/.test(location.href) ||
+             this.isPortalLoginPage();
+    },
+
+    /* 继续教育门户自己的登录页（如 hnnydx.jxjy.chaoxing.com/login，会话过期时整站跳到这里）。
+     * 注意 passport2.chaoxing.com/login 的 pathname 同样是 /login，必须排除，否则会用错填表逻辑 */
+    isPortalLoginPage() {
+      if (/^passport/i.test(location.hostname) || /(^|\.)passport2?\.chaoxing\.com$/i.test(location.hostname)) return false;
+      return /^\/login\/?$/i.test(location.pathname);
     },
 
     findLoginForm() {
@@ -203,6 +319,31 @@
       const btn = document.querySelector("#loginBtn, .btn-big-blue, button[type=submit]") ||
                   Array.from(document.querySelectorAll("a,button,div,span")).find(el => /^登\s*录$/.test((el.textContent || "").trim()));
       return { phone, pwd, btn };
+    },
+
+    /* 门户登录页表单：默认「手机号登录」tab(#phoneloginForm)，可切「机构账号登录」(#loginForm)，
+     * 只填当前可见的那个 tab。返回 { kind, phone, pwd, btn } 或 null */
+    findPortalLoginForm() {
+      const visible = el => !!el && el.offsetParent !== null;
+      const phoneForm = document.getElementById("phoneloginForm");
+      const orgForm = document.getElementById("loginForm");
+      if (phoneForm && visible(phoneForm.querySelector("input"))) {
+        return {
+          kind: "phone",
+          phone: phoneForm.querySelector("#phoneName, input[name=userName]"),
+          pwd: phoneForm.querySelector("#phonepassword, input[name=passWord]"),
+          btn: phoneForm.querySelector("button[type=submit], .btn-big-blue"),
+        };
+      }
+      if (orgForm && visible(orgForm.querySelector("input"))) {
+        return {
+          kind: "org",
+          phone: orgForm.querySelector("#userName, input[name=userName]"),
+          pwd: orgForm.querySelector("#passWord, input[name=passWord]"),
+          btn: orgForm.querySelector("button[type=submit], .btn-big-blue"),
+        };
+      }
+      return null;
     },
   };
 

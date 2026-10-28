@@ -240,6 +240,23 @@
     if (msg?.type === "PING_VIDEO") {
       sendResp({ hasVideo: !!currentVideo, ended: endedFired || lastTaskDoneNotify > 0 });
     }
+    // 健康检查：上报本 frame 的视频播放状态（只有 ananas frame 会有 hasVideo=true）
+    if (msg?.type === "HEALTH_CHECK_REQ") {
+      const v = currentVideo;
+      try {
+        chrome.runtime.sendMessage({
+          type: "HEALTH_REPORT",
+          role: "video",
+          hasVideo: !!v,
+          playing: !!(v && !v.paused && !v.ended),
+          ended: endedFired || !!(v && v.ended),
+          currentTime: v ? Math.floor(v.currentTime || 0) : 0,
+          duration: v ? Math.floor(v.duration || 0) : 0,
+          taskDone: lastTaskDoneNotify > 0,
+          href: location.href,
+        }).catch(() => {});
+      } catch (e) {}
+    }
     // 进入下一节后 TOP frame 会广播 NEXT_LOADED，video frame 重置 ended 状态
     if (msg?.type === "NEXT_LOADED") {
       log.info("[CH] received NEXT_LOADED, reset ended state");
